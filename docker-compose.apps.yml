@@ -1,0 +1,102 @@
+# Optional full-stack smoke: build sibling app images.
+# Usage from tvoMokaSETUP: docker compose -f docker-compose.yml -f docker-compose.apps.yml --profile apps up --build
+#
+# First boot: set SEED_ON_BOOT=true once in .env, then set it back to false.
+# Local HTTP smoke needs ALLOW_WEAK_SECRETS=true (do NOT use on public hosts).
+
+services:
+  api:
+    profiles: ["apps"]
+    build:
+      context: ../tvoMokaBE
+      dockerfile: Dockerfile
+    container_name: tvomoka-api
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DB_HOST: postgres
+      DB_PORT: 5432
+      # The API connects as the application role, which has no BYPASSRLS, so
+      # row-level security actually applies to it. This previously passed
+      # POSTGRES_USER — the bootstrap superuser — which meant the containerised
+      # stack, the one closest to a real deployment, ran with every tenant
+      # policy inert. The API now refuses to start in that configuration.
+      DB_USERNAME: ${POSTGRES_APP_USER:-tvomoka_app}
+      DB_PASSWORD: ${POSTGRES_APP_PASSWORD:-tvomoka_app}
+      # Migrations and the optional boot seed own the schema and create tables,
+      # so they connect as the owner instead. See docker-entrypoint.sh.
+      DB_MIGRATION_USERNAME: ${POSTGRES_OWNER_USER:-tvomoka_owner}
+      DB_MIGRATION_PASSWORD: ${POSTGRES_OWNER_PASSWORD:-tvomoka_owner}
+      DB_DATABASE: ${POSTGRES_DB:-tvomoka}
+      # Rejects an authenticated request whose user carries no company.
+      TENANT_ENFORCEMENT: ${TENANT_ENFORCEMENT:-true}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_TLS: ${REDIS_TLS:-false}
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      MAIL_FROM: ${MAIL_FROM:-noreply@tvomoka.local}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:4200}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:4200}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Set JWT_ACCESS_SECRET in .env}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Set JWT_REFRESH_SECRET in .env}
+      JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-15m}
+      JWT_REFRESH_TTL_DAYS: ${JWT_REFRESH_TTL_DAYS:-30}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      ACCOUNT_PURGE_DAYS: ${ACCOUNT_PURGE_DAYS:-30}
+      TOKEN_CLEANUP_RETENTION_DAYS: ${TOKEN_CLEANUP_RETENTION_DAYS:-7}
+      SEED_ON_BOOT: ${SEED_ON_BOOT:-false}
+      SEED_OWNER_EMAIL: ${SEED_OWNER_EMAIL:-owner@tvomoka.local}
+      SEED_OWNER_PASSWORD: ${SEED_OWNER_PASSWORD:-ChangeMe123!}
+      SEED_ORG_NAME: ${SEED_ORG_NAME:-tvoMOKA}
+      # `npm run seed` also creates the platform (ROOT) account, without which
+      # nobody can reach /platform. The seed refuses the published defaults
+      # under NODE_ENV=production — which this profile sets — so a container
+      # seed needs values of your own.
+      SEED_ROOT_EMAIL: ${SEED_ROOT_EMAIL:-}
+      SEED_ROOT_PASSWORD: ${SEED_ROOT_PASSWORD:-}
+      ALLOW_WEAK_SECRETS: ${ALLOW_WEAK_SECRETS:-true}
+      ENABLE_SWAGGER: ${ENABLE_SWAGGER:-false}
+      REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-true}
+      # Leave empty locally so compose healthcheck works without x-health-token
+      HEALTH_READY_TOKEN: ${HEALTH_READY_TOKEN:-}
+    ports:
+      - "${API_PORT:-3000}:3000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  web:
+    profiles: ["apps"]
+    build:
+      context: ../tvoMokaFE
+      dockerfile: Dockerfile
+      args:
+        PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:3000}
+    container_name: tvomoka-web
+    restart: unless-stopped
+    environment:
+      PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:3000}
+      PORT: 4000
+    ports:
+      - "${WEB_PORT:-4200}:4000"
+    depends_on:
+      api:
+        condition: service_healthy

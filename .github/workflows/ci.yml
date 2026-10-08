@@ -1,0 +1,18 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compose config (infra)
+        run: docker compose -f docker-compose.yml config
+      - name: Compose config (apps profile)
+        run: |
+          cp -n .env.example .env || true
+          docker compose -f docker-compose.yml -f docker-compose.apps.yml --profile apps config >/dev/null

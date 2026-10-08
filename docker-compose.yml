@@ -1,0 +1,68 @@
+name: tvomoka
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: tvomoka-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tvomoka}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tvomoka}
+      POSTGRES_DB: ${POSTGRES_DB:-tvomoka}
+      # Consumed by initdb/01-roles.sh. The app connects as the *_app role,
+      # which has no BYPASSRLS, so row-level security actually applies to it.
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER:-tvomoka_app}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:-tvomoka_app}
+      POSTGRES_OWNER_USER: ${POSTGRES_OWNER_USER:-tvomoka_owner}
+      POSTGRES_OWNER_PASSWORD: ${POSTGRES_OWNER_PASSWORD:-tvomoka_owner}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - tvomoka_pg_data:/var/lib/postgresql/data
+      # Runs only when the data directory is empty. For a volume that already
+      # exists, run `make db-bootstrap` instead.
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tvomoka} -d ${POSTGRES_DB:-tvomoka}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: tvomoka-redis
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    # Optional auth: set REDIS_PASSWORD in .env to enable requirepass
+    command:
+      [
+        "sh",
+        "-c",
+        "if [ -n \"$$REDIS_PASSWORD\" ]; then exec redis-server --requirepass \"$$REDIS_PASSWORD\"; else exec redis-server; fi",
+      ]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - tvomoka_redis_data:/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "if [ -n \"$$REDIS_PASSWORD\" ]; then redis-cli -a \"$$REDIS_PASSWORD\" ping | grep PONG; else redis-cli ping | grep PONG; fi",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: tvomoka-mailpit
+    restart: unless-stopped
+    ports:
+      - "${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "${MAILPIT_UI_PORT:-8025}:8025"
+
+volumes:
+  tvomoka_pg_data:
+  tvomoka_redis_data:
