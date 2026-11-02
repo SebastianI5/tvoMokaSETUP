@@ -1,5 +1,17 @@
 # tvoMokaSETUP — day-0 onboarding for tvoMOKA
 
+This is the entrance if you bookmark one repository. Clone the three siblings into one parent directory:
+
+```bash
+git clone https://github.com/SebastianI5/tvoMokaBE.git
+git clone https://github.com/SebastianI5/tvoMokaFE.git
+git clone https://github.com/SebastianI5/tvoMokaSETUP.git
+```
+
+tvoMOKA is a multi-tenant shell (auth, RBAC, audit, platform console). It does not include CRM objects. Uploads are in memory until `LocalStorageAdapter` is replaced. One user, one company, email unique globally — see `tvoMokaBE/docs/adr/0004-multi-tenancy.md`.
+
+Production on one host: [deploy/README.md](deploy/README.md). `make prod-config` only checks that the production compose interpolates.
+
 ## Layout (sibling clones required)
 
 ```

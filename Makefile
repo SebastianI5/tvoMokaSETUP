@@ -1,4 +1,4 @@
-.PHONY: deps up down up-apps logs seed wait-db
+.PHONY: deps up down up-apps logs seed wait-db db-bootstrap prod-config
 
 deps:
 	@test -f .env || cp .env.example .env
@@ -49,3 +49,9 @@ db-bootstrap:
 		-e POSTGRES_USER=$${POSTGRES_USER:-tvomoka} \
 		-e POSTGRES_DB=$${POSTGRES_DB:-tvomoka} \
 		postgres sh /docker-entrypoint-initdb.d/01-roles.sh
+
+# Interpolates the production compose. Copy the example first; it cannot boot
+# until the JWT placeholders are replaced (the API rejects them).
+prod-config:
+	@test -f deploy/.env || cp deploy/.env.example deploy/.env
+	docker compose --env-file deploy/.env -f deploy/docker-compose.prod.yml config >/dev/null

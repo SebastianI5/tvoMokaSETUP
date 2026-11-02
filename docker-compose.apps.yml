@@ -94,6 +94,8 @@ services:
     restart: unless-stopped
     environment:
       PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:3000}
+      # Optional. Empty is valid; do not commit a real key into this file.
+      PRIMENG_LICENSE: ${PRIMENG_LICENSE:-}
       PORT: 4000
     ports:
       - "${WEB_PORT:-4200}:4000"
