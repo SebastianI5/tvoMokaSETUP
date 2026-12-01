@@ -1,6 +1,49 @@
-# tvoMokaSETUP — day-0 onboarding for tvoMOKA
+# tvoMOKA
 
-This is the entrance if you bookmark one repository. Clone the three siblings into one parent directory:
+**A multi-tenant B2B SaaS foundation built with NestJS, Angular 22 and PostgreSQL.**
+
+Every B2B product needs the same groundwork before its first real feature: companies that onboard themselves, authentication, roles and permissions, an audit trail, and a console to operate the whole platform. tvoMOKA builds that groundwork once, with the security decisions made explicit and documented, so a product can start from its first feature.
+
+This repository is the entry point and the local stack. The code lives in **[tvoMokaBE](https://github.com/SebastianI5/tvoMokaBE)** (API) and **[tvoMokaFE](https://github.com/SebastianI5/tvoMokaFE)** (web app).
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U[Browser] -->|SSR pages + SPA| FE["tvoMokaFE<br/>Angular 22 · SSR"]
+    FE -->|"REST · httpOnly cookies"| BE["tvoMokaBE<br/>NestJS 11"]
+    BE -->|"tenant-scoped transaction"| PG[("PostgreSQL<br/>row-level security")]
+    BE --> R[("Redis<br/>rate limiting · BullMQ jobs")]
+    BE --> M["SMTP<br/>Mailpit locally"]
+```
+
+## What's inside
+
+- **Multi-tenancy:** every company is a tenant. Isolation is enforced in the services and again by Postgres row-level security, through a request-scoped transaction that carries the tenant.
+- **Authentication:** JWT in httpOnly cookies, opaque refresh tokens with rotation and reuse detection, email verification, password reset, and a CSRF guard that checks the request origin.
+- **Authorization:** roles mapped to permission keys, CASL policies, and one permission catalog shared by API and frontend guards.
+- **Platform console:** a ROOT-only area to onboard and suspend companies and read the audit log across every tenant.
+- **Compliance:** audit log, GDPR account deletion with a grace period, PII scrubbing before purge.
+- **Production details:** Redis-backed rate limiting that holds across replicas, BullMQ background jobs, readiness checks, refusal of weak secrets and default credentials in production.
+- **Frontend:** server-rendered marketing pages, a cookie-auth tenant app, permission guards, Transloco (en/it), PrimeNG 22.
+- **Contract-first:** the OpenAPI spec is committed and CI fails when it drifts; the frontend syncs from it.
+- **Day-0 stack:** Docker Compose with Postgres (RLS roles), Redis and Mailpit, plus a one-host production compose.
+
+## Design decisions
+
+| ADR | Decision |
+|---|---|
+| [0001](https://github.com/SebastianI5/tvoMokaBE/blob/main/docs/adr/0001-auth-cookies.md) | Cookie-based JWT auth, no third-party identity provider lock-in |
+| [0002](https://github.com/SebastianI5/tvoMokaBE/blob/main/docs/adr/0002-rbac.md) | Full RBAC with permission keys |
+| [0003](https://github.com/SebastianI5/tvoMokaBE/blob/main/docs/adr/0003-pagination.md) | Page/limit pagination, search and sorting on list endpoints |
+| [0004](https://github.com/SebastianI5/tvoMokaBE/blob/main/docs/adr/0004-multi-tenancy.md) | Multi-tenancy with `company_id` and Postgres row-level security |
+| [0005](https://github.com/SebastianI5/tvoMokaBE/blob/main/docs/adr/0005-platform-administration.md) | Platform administration area for operating tenants |
+
+The [API architecture notes](https://github.com/SebastianI5/tvoMokaBE/blob/main/docs/ARCHITECTURE.md) explain the security choices in detail, including why `SameSite=lax` cookies alone were not considered enough.
+
+## Getting started
+
+Clone the three siblings into one parent directory:
 
 ```bash
 git clone https://github.com/SebastianI5/tvoMokaBE.git
